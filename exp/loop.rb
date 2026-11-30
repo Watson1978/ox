@@ -44,10 +44,12 @@ count.times do |i|
   times << elapsed
   out = File.binread(log).scrub
   ok = !timed_out && status.success? && out.match?(/\b0 failures, 0 errors/)
-  printf("%3d %s exit=%p %.2fs%s\n", i, ok ? 'ok' : 'FAIL', status.exitstatus, elapsed, timed_out ? ' TIMEOUT' : '')
+  printf("%3d %s %s %.2fs%s\n", i, ok ? 'ok' : 'FAIL', status.inspect, elapsed, timed_out ? ' TIMEOUT' : '')
   next if ok
 
   fails << i
+  printf("    status 0x%08X exitstatus=%p termsig=%p\n", status.to_i & 0xFFFFFFFF, status.exitstatus, status.termsig)
+  puts "    dumps so far: #{Dir.glob(File.join(ENV['DUMP_DIR'], '*.dmp')).size}" if ENV['DUMP_DIR']
   puts "::group::run #{i} output"
   puts out
   puts '::endgroup::'

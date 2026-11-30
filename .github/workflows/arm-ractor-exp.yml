@@ -1,7 +1,8 @@
 name: Windows ARM Ractor experiment
 
 # Ruby 3.4 on windows-11-arm crashed now and then in test/load_ractor_test.rb.
-# Each job runs one case 100 times in separate processes.
+# Each job runs one case 100 times in separate processes. A crash leaves a
+# Windows Error Reporting dump, which cdb reads if the runner has it.
 
 on:
   push:
@@ -23,21 +24,22 @@ jobs:
           - { ruby: '3.4', case: ox-test, rep: 2 }
           - { ruby: '3.4', case: ox-test, rep: 3 }
           - { ruby: '3.4', case: ox-test, rep: 4 }
+          - { ruby: '3.4', case: ox-test, rep: 5 }
+          - { ruby: '3.4', case: ox-test, rep: 6 }
           # The same shape in plain Ruby, without ox.
           - { ruby: '3.4', case: noox, rep: 1 }
           - { ruby: '3.4', case: noox, rep: 2 }
           - { ruby: '3.4', case: noox, rep: 3 }
-          - { ruby: '3.4', case: noox-keep, rep: 1 }
-          - { ruby: '3.4', case: noox-keep, rep: 2 }
-          # ox without test-unit, without the main allocation loop, and with 8 Ractors.
+          - { ruby: '3.4', case: noox, rep: 4 }
+          - { ruby: '3.4', case: noox, rep: 5 }
+          - { ruby: '3.4', case: noox, rep: 6 }
+          # ox without test-unit.
           - { ruby: '3.4', case: ox-script, rep: 1 }
-          - { ruby: '3.4', case: ox-nomain, rep: 1 }
-          - { ruby: '3.4', case: ox-nomain, rep: 2 }
-          - { ruby: '3.4', case: ox-8, rep: 1 }
-          - { ruby: '3.4', case: ox-8, rep: 2 }
+          - { ruby: '3.4', case: ox-script, rep: 2 }
+          - { ruby: '3.4', case: ox-script, rep: 3 }
           # Ruby 4.0, where CI has not crashed.
           - { ruby: '4.0', case: ox-test, rep: 1 }
-          - { ruby: '4.0', case: noox, rep: 1 }
+          - { ruby: '4.0', case: ox-test, rep: 2 }
 
     runs-on: windows-11-arm
     timeout-minutes: 60
@@ -58,5 +60,43 @@ jobs:
           (Get-CimInstance Win32_Processor).Name
           "{0:N1} GB" -f ((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)
           (Get-CimInstance Win32_OperatingSystem).Version
+      - name: Enable crash dumps
+        shell: pwsh
+        run: |
+          $env:DUMP_DIR = "$env:RUNNER_TEMP\dumps"
+          "DUMP_DIR=$env:DUMP_DIR" >> $env:GITHUB_ENV
+          New-Item -ItemType Directory -Force $env:DUMP_DIR | Out-Null
+          $key = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps'
+          New-Item -Path $key -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpFolder -Value $env:DUMP_DIR -PropertyType ExpandString -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpType -Value 1 -PropertyType DWord -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpCount -Value 20 -PropertyType DWord -Force | Out-Null
+          Get-ItemProperty $key
+          Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\Debuggers' -Recurse -Filter cdb.exe -ErrorAction SilentlyContinue | ForEach-Object FullName
       - run: bundle exec rake compile
       - run: bundle exec ruby exp/loop.rb ${{ matrix.case }} 100 300
+      - name: Crash dumps
+        if: failure()
+        shell: pwsh
+        run: |
+          $dumps = @(Get-ChildItem $env:DUMP_DIR -Filter *.dmp -ErrorAction SilentlyContinue)
+          "$($dumps.Count) dumps"
+          $dumps | Format-Table Name, Length, LastWriteTime
+          $cdb = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\Debuggers' -Recurse -Filter cdb.exe -ErrorAction SilentlyContinue |
+            Where-Object FullName -match 'arm64' | Select-Object -First 1
+          if (-not $cdb) { 'no arm64 cdb on this runner'; exit 0 }
+          $env:_NT_SYMBOL_PATH = "srv*$env:RUNNER_TEMP\symbols*https://msdl.microsoft.com/download/symbols"
+          foreach ($d in $dumps) {
+            "##[group]$($d.Name)"
+            & $cdb.FullName -z $d.FullName -c '.ecxr; .lastevent; kn 50; lm; q'
+            '##[endgroup]'
+          }
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: dumps-${{ matrix.ruby }}-${{ matrix.case }}-${{ matrix.rep }}
+          path: |
+            ${{ runner.temp }}\dumps
+            lib/ox/ox.so
+          if-no-files-found: ignore
+          retention-days: 7
