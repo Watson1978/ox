@@ -1,0 +1,62 @@
+name: Windows ARM Ractor experiment
+
+# Ruby 3.4 on windows-11-arm crashed now and then in test/load_ractor_test.rb.
+# Each job runs one case 100 times in separate processes.
+
+on:
+  push:
+    branches:
+      - ci-arm-ractor-exp
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The test that crashed, as CI runs it.
+          - { ruby: '3.4', case: ox-test, rep: 1 }
+          - { ruby: '3.4', case: ox-test, rep: 2 }
+          - { ruby: '3.4', case: ox-test, rep: 3 }
+          - { ruby: '3.4', case: ox-test, rep: 4 }
+          # The same shape in plain Ruby, without ox.
+          - { ruby: '3.4', case: noox, rep: 1 }
+          - { ruby: '3.4', case: noox, rep: 2 }
+          - { ruby: '3.4', case: noox, rep: 3 }
+          - { ruby: '3.4', case: noox-keep, rep: 1 }
+          - { ruby: '3.4', case: noox-keep, rep: 2 }
+          # ox without test-unit, without the main allocation loop, and with 8 Ractors.
+          - { ruby: '3.4', case: ox-script, rep: 1 }
+          - { ruby: '3.4', case: ox-nomain, rep: 1 }
+          - { ruby: '3.4', case: ox-nomain, rep: 2 }
+          - { ruby: '3.4', case: ox-8, rep: 1 }
+          - { ruby: '3.4', case: ox-8, rep: 2 }
+          # Ruby 4.0, where CI has not crashed.
+          - { ruby: '4.0', case: ox-test, rep: 1 }
+          - { ruby: '4.0', case: noox, rep: 1 }
+
+    runs-on: windows-11-arm
+    timeout-minutes: 60
+    name: Ruby ${{ matrix.ruby }} ${{ matrix.case }} ${{ matrix.rep }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          bundler-cache: true
+      - name: Runner
+        shell: pwsh
+        run: |
+          ruby -v
+          "NUMBER_OF_PROCESSORS=$env:NUMBER_OF_PROCESSORS"
+          (Get-CimInstance Win32_Processor).Name
+          "{0:N1} GB" -f ((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)
+          (Get-CimInstance Win32_OperatingSystem).Version
+      - run: bundle exec rake compile
+      - run: bundle exec ruby exp/loop.rb ${{ matrix.case }} 100 300
