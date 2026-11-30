@@ -1,0 +1,58 @@
+name: Linux ARM Ractor experiment
+
+# Ruby 3.4 on windows-11-arm crashed now and then in test/load_ractor_test.rb,
+# with or without ox, and not on Apple Silicon. This runs the same cases on the
+# Linux ARM runners. Each job runs one case 100 times in separate processes.
+
+on:
+  push:
+    branches:
+      - ci-linux-arm-ractor-exp
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The test that crashed on windows-11-arm, as CI runs it.
+          - { ruby: '3.4', case: ox-test, rep: 1 }
+          - { ruby: '3.4', case: ox-test, rep: 2 }
+          - { ruby: '3.4', case: ox-test, rep: 3 }
+          - { ruby: '3.4', case: ox-test, rep: 4 }
+          - { ruby: '3.4', case: ox-test, rep: 5 }
+          - { ruby: '3.4', case: ox-test, rep: 6 }
+          # The plain Ruby shape inside test-unit, which crashed there too.
+          - { ruby: '3.4', case: noox-test, rep: 1 }
+          - { ruby: '3.4', case: noox-test, rep: 2 }
+          - { ruby: '3.4', case: noox-test, rep: 3 }
+          - { ruby: '3.4', case: noox-test, rep: 4 }
+          - { ruby: '3.4', case: noox-test, rep: 5 }
+          - { ruby: '3.4', case: noox-test, rep: 6 }
+          # Ruby 4.0, where it never crashed.
+          - { ruby: '4.0', case: noox-test, rep: 1 }
+          - { ruby: '4.0', case: noox-test, rep: 2 }
+
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 60
+    name: Ruby ${{ matrix.ruby }} ${{ matrix.case }} ${{ matrix.rep }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          bundler-cache: true
+      - name: Runner
+        run: |
+          ruby -v
+          lscpu | grep -E '^(Model name|Vendor ID|CPU\(s\)):'
+          free -g | head -2
+          grep PRETTY_NAME /etc/os-release
+      - run: bundle exec rake compile
+      - run: bundle exec ruby exp/loop.rb ${{ matrix.case }} 100 300
