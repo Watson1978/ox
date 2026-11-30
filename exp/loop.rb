@@ -10,13 +10,16 @@ CASES = {
   'noox-keep' => [{ 'KEEP' => '1' }, ['exp/noox.rb']],
   'ox-script' => [{}, ['exp/ox_ractors.rb']],
   'ox-nomain' => [{ 'MAIN' => 'none' }, ['exp/ox_ractors.rb']],
-  'ox-8' => [{ 'RACTORS' => '8' }, ['exp/ox_ractors.rb']]
+  'ox-8' => [{ 'RACTORS' => '8' }, ['exp/ox_ractors.rb']],
+  'ox-atexit' => [{ 'AT_EXIT' => '1' }, ['exp/ox_ractors.rb']],
+  'noox-test' => [{}, ['exp/noox_test.rb', '-v']]
 }.freeze
 
 def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
 name, count, tmo = ARGV
 env, args = CASES.fetch(name)
+args = ['-r', File.expand_path('wer.rb', __dir__)] + args if ENV['WER'] == '1'
 count = Integer(count)
 tmo = Integer(tmo)
 fails = []

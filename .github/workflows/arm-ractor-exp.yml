@@ -1,8 +1,9 @@
 name: Windows ARM Ractor experiment
 
 # Ruby 3.4 on windows-11-arm crashed now and then in test/load_ractor_test.rb.
-# Each job runs one case 100 times in separate processes. A crash leaves a
-# Windows Error Reporting dump, which cdb reads if the runner has it.
+# Each job runs one case 100 times in separate processes. With WER=1 each
+# process turns Windows Error Reporting back on (exp/wer.rb), so a crash
+# leaves a dump, which cdb reads.
 
 on:
   push:
@@ -26,24 +27,23 @@ jobs:
           - { ruby: '3.4', case: ox-test, rep: 4 }
           - { ruby: '3.4', case: ox-test, rep: 5 }
           - { ruby: '3.4', case: ox-test, rep: 6 }
-          # The same shape in plain Ruby, without ox.
-          - { ruby: '3.4', case: noox, rep: 1 }
-          - { ruby: '3.4', case: noox, rep: 2 }
-          - { ruby: '3.4', case: noox, rep: 3 }
-          - { ruby: '3.4', case: noox, rep: 4 }
-          - { ruby: '3.4', case: noox, rep: 5 }
-          - { ruby: '3.4', case: noox, rep: 6 }
-          # ox without test-unit.
-          - { ruby: '3.4', case: ox-script, rep: 1 }
-          - { ruby: '3.4', case: ox-script, rep: 2 }
-          - { ruby: '3.4', case: ox-script, rep: 3 }
-          # Ruby 4.0, where CI has not crashed.
-          - { ruby: '4.0', case: ox-test, rep: 1 }
-          - { ruby: '4.0', case: ox-test, rep: 2 }
+          # The plain Ruby shape inside test-unit: does it need ox?
+          - { ruby: '3.4', case: noox-test, rep: 1 }
+          - { ruby: '3.4', case: noox-test, rep: 2 }
+          - { ruby: '3.4', case: noox-test, rep: 3 }
+          - { ruby: '3.4', case: noox-test, rep: 4 }
+          - { ruby: '3.4', case: noox-test, rep: 5 }
+          - { ruby: '3.4', case: noox-test, rep: 6 }
+          # ox without test-unit, from at_exit as test-unit runs tests.
+          - { ruby: '3.4', case: ox-atexit, rep: 1 }
+          - { ruby: '3.4', case: ox-atexit, rep: 2 }
+          - { ruby: '3.4', case: ox-atexit, rep: 3 }
 
     runs-on: windows-11-arm
     timeout-minutes: 60
     name: Ruby ${{ matrix.ruby }} ${{ matrix.case }} ${{ matrix.rep }}
+    env:
+      WER: '1'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -60,6 +60,7 @@ jobs:
           (Get-CimInstance Win32_Processor).Name
           "{0:N1} GB" -f ((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)
           (Get-CimInstance Win32_OperatingSystem).Version
+          ruby -e "puts RbConfig::CONFIG.values_at(%q(CFLAGS), %q(optflags), %q(debugflags))"
       - name: Enable crash dumps
         shell: pwsh
         run: |
@@ -72,6 +73,7 @@ jobs:
           New-ItemProperty -Path $key -Name DumpType -Value 1 -PropertyType DWord -Force | Out-Null
           New-ItemProperty -Path $key -Name DumpCount -Value 20 -PropertyType DWord -Force | Out-Null
           Get-ItemProperty $key
+          New-ItemProperty -Path (Split-Path $key) -Name DontShowUI -Value 1 -PropertyType DWord -Force | Out-Null
           Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\Debuggers' -Recurse -Filter cdb.exe -ErrorAction SilentlyContinue | ForEach-Object FullName
       - run: bundle exec rake compile
       - run: bundle exec ruby exp/loop.rb ${{ matrix.case }} 100 300
@@ -88,7 +90,7 @@ jobs:
           $env:_NT_SYMBOL_PATH = "srv*$env:RUNNER_TEMP\symbols*https://msdl.microsoft.com/download/symbols"
           foreach ($d in $dumps) {
             "##[group]$($d.Name)"
-            & $cdb.FullName -z $d.FullName -c '.ecxr; .lastevent; kn 50; lm; q'
+            & $cdb.FullName -z $d.FullName -c '.lastevent; .ecxr; kn 60; ~*kn 30; lm; q'
             '##[endgroup]'
           }
       - uses: actions/upload-artifact@v7
