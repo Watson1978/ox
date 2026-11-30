@@ -12,13 +12,20 @@ CASES = {
   'ox-nomain' => [{ 'MAIN' => 'none' }, ['exp/ox_ractors.rb']],
   'ox-8' => [{ 'RACTORS' => '8' }, ['exp/ox_ractors.rb']],
   'ox-atexit' => [{ 'AT_EXIT' => '1' }, ['exp/ox_ractors.rb']],
-  'noox-test' => [{}, ['exp/noox_test.rb', '-v']]
+  'noox-test' => [{}, ['exp/noox_test.rb', '-v']],
+  'oxt' => [{}, ['exp/ox_test.rb', '-v']],
+  'oxt-fixed' => [{ 'NAMES' => 'fixed' }, ['exp/ox_test.rb', '-v']],
+  'oxt-strkeys' => [{ 'KEYS' => 'str' }, ['exp/ox_test.rb', '-v']],
+  'ox-requiretu' => [{ 'REQUIRE_TU' => '1' }, ['exp/ox_ractors.rb']],
+  # Without bundler, so test-unit is the one Ruby bundles.
+  'ox-test-unbundled' => [{}, ['test/load_ractor_test.rb', '-v'], { unbundled: true }]
 }.freeze
 
 def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
 name, count, tmo = ARGV
-env, args = CASES.fetch(name)
+env, args, opts = CASES.fetch(name)
+opts ||= {}
 args = ['-r', File.expand_path('wer.rb', __dir__)] + args if ENV['WER'] == '1'
 count = Integer(count)
 tmo = Integer(tmo)
@@ -28,7 +35,8 @@ log = File.join(Dir.tmpdir, "exp-#{name}.log")
 
 count.times do |i|
   t0 = now
-  pid = Process.spawn(env, RbConfig.ruby, *args, out: log, err: %i[child out])
+  spawn = -> { Process.spawn(env, RbConfig.ruby, *args, out: log, err: %i[child out]) }
+  pid = opts[:unbundled] && defined?(Bundler) ? Bundler.with_unbundled_env(&spawn) : spawn.call
   status = nil
   timed_out = false
   loop do

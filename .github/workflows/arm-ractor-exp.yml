@@ -20,24 +20,30 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The test that crashed, as CI runs it.
+          # The test that crashed, as CI runs it, as the baseline.
           - { ruby: '3.4', case: ox-test, rep: 1 }
           - { ruby: '3.4', case: ox-test, rep: 2 }
-          - { ruby: '3.4', case: ox-test, rep: 3 }
-          - { ruby: '3.4', case: ox-test, rep: 4 }
-          - { ruby: '3.4', case: ox-test, rep: 5 }
-          - { ruby: '3.4', case: ox-test, rep: 6 }
-          # The plain Ruby shape inside test-unit: does it need ox?
-          - { ruby: '3.4', case: noox-test, rep: 1 }
-          - { ruby: '3.4', case: noox-test, rep: 2 }
-          - { ruby: '3.4', case: noox-test, rep: 3 }
-          - { ruby: '3.4', case: noox-test, rep: 4 }
-          - { ruby: '3.4', case: noox-test, rep: 5 }
-          - { ruby: '3.4', case: noox-test, rep: 6 }
-          # ox without test-unit, from at_exit as test-unit runs tests.
-          - { ruby: '3.4', case: ox-atexit, rep: 1 }
-          - { ruby: '3.4', case: ox-atexit, rep: 2 }
-          - { ruby: '3.4', case: ox-atexit, rep: 3 }
+          # A copy of the test with knobs, left at the test's settings.
+          - { ruby: '3.4', case: oxt, rep: 1 }
+          - { ruby: '3.4', case: oxt, rep: 2 }
+          # The same attribute names every time: does adding names matter?
+          - { ruby: '3.4', case: oxt-fixed, rep: 1 }
+          - { ruby: '3.4', case: oxt-fixed, rep: 2 }
+          - { ruby: '3.4', case: oxt-fixed, rep: 3 }
+          - { ruby: '3.4', case: oxt-fixed, rep: 4 }
+          # String keys, so no Symbol is made: does making Symbols matter?
+          - { ruby: '3.4', case: oxt-strkeys, rep: 1 }
+          - { ruby: '3.4', case: oxt-strkeys, rep: 2 }
+          - { ruby: '3.4', case: oxt-strkeys, rep: 3 }
+          - { ruby: '3.4', case: oxt-strkeys, rep: 4 }
+          # The script without test-unit, but with test-unit loaded.
+          - { ruby: '3.4', case: ox-requiretu, rep: 1 }
+          - { ruby: '3.4', case: ox-requiretu, rep: 2 }
+          - { ruby: '3.4', case: ox-requiretu, rep: 3 }
+          # The test without bundler.
+          - { ruby: '3.4', case: ox-test-unbundled, rep: 1 }
+          - { ruby: '3.4', case: ox-test-unbundled, rep: 2 }
+          - { ruby: '3.4', case: ox-test-unbundled, rep: 3 }
 
     runs-on: windows-11-arm
     timeout-minutes: 60

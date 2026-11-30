@@ -3,8 +3,14 @@
 #   MAIN     alloc: the test's allocation loop in the main Ractor
 #            none: the main Ractor only waits
 #   AT_EXIT  1: run it all from an at_exit block, as test-unit runs tests
+#   REQUIRE_TU  1: load test-unit but run no test with it
 $LOAD_PATH.unshift(File.expand_path('../lib', __dir__))
 require 'ox'
+
+if ENV['REQUIRE_TU'] == '1'
+  require 'test/unit'
+  Test::Unit::AutoRunner.need_auto_run = false
+end
 
 def run
   Warning[:experimental] = false
