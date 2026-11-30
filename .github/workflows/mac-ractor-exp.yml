@@ -1,0 +1,66 @@
+name: macOS Ractor experiment
+
+# Ruby 3.4 on windows-11-arm crashed now and then in test/load_ractor_test.rb,
+# with or without ox. This runs the same cases on Apple Silicon. Each job runs
+# one case 100 times in separate processes.
+
+on:
+  push:
+    branches:
+      - ci-mac-ractor-exp
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The test that crashed on windows-11-arm, as CI runs it.
+          - { ruby: '3.4', case: ox-test, rep: 1 }
+          - { ruby: '3.4', case: ox-test, rep: 2 }
+          - { ruby: '3.4', case: ox-test, rep: 3 }
+          - { ruby: '3.4', case: ox-test, rep: 4 }
+          - { ruby: '3.4', case: ox-test, rep: 5 }
+          - { ruby: '3.4', case: ox-test, rep: 6 }
+          # The plain Ruby shape inside test-unit, which crashed there too.
+          - { ruby: '3.4', case: noox-test, rep: 1 }
+          - { ruby: '3.4', case: noox-test, rep: 2 }
+          - { ruby: '3.4', case: noox-test, rep: 3 }
+          - { ruby: '3.4', case: noox-test, rep: 4 }
+          - { ruby: '3.4', case: noox-test, rep: 5 }
+          - { ruby: '3.4', case: noox-test, rep: 6 }
+
+    runs-on: macos-latest
+    timeout-minutes: 60
+    name: Ruby ${{ matrix.ruby }} ${{ matrix.case }} ${{ matrix.rep }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          bundler-cache: true
+      - name: Runner
+        run: |
+          ruby -v
+          sysctl -n machdep.cpu.brand_string
+          echo "ncpu=$(sysctl -n hw.ncpu)"
+          echo "memsize=$(( $(sysctl -n hw.memsize) / 1073741824 )) GB"
+          sw_vers
+      - run: bundle exec rake compile
+      - run: bundle exec ruby exp/loop.rb ${{ matrix.case }} 100 300
+      - name: Crash reports
+        if: failure()
+        run: ls -l ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -i ruby || echo 'no ruby crash reports'
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: reports-${{ matrix.ruby }}-${{ matrix.case }}-${{ matrix.rep }}
+          path: ~/Library/Logs/DiagnosticReports/ruby*
+          if-no-files-found: ignore
+          retention-days: 7
