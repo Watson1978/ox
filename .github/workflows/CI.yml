@@ -1,7 +1,8 @@
 name: CI
 
-# Investigation only (do not merge): repeats test_class_names_in_ractors, which
-# crashed once on Ruby 3.1 (macos) in the CI of ohler55/ox#551.
+# Investigation only (do not merge): repeats the race script of
+# test_class_names_in_ractors, which crashed in slot_cache_set on Ruby 3.1
+# (macos) in the CI of ohler55/ox#551.
 on:
   pull_request:
 
@@ -13,9 +14,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ruby: ['3.1', '3.2', '3.3', '3.4', '4.0']
+        ruby: ['3.1']
         os: [macos]
-        rep: [1, 2]
+        rep: [1, 2, 3, 4, 5, 6]
     runs-on: ${{ matrix.os }}-latest
     timeout-minutes: 30
     name: Ruby ${{ matrix.ruby }} (${{ matrix.os }}) rep ${{ matrix.rep }}
@@ -28,23 +29,26 @@ jobs:
           ruby-version: ${{ matrix.ruby }}
           bundler-cache: true
       - run: bundle exec rake compile
-      - name: Repeat the race test
+      - run: dwarfdump --uuid lib/ox/ox.bundle && ruby -v && clang --version | head -1
+      - name: Repeat the race script
         run: |
           fail=0
-          for i in $(seq 40); do
-            if ! bundle exec ruby -Ilib test/objload_class_cache_ractor_test.rb -n test_class_names_in_ractors > out.txt 2>&1; then
+          for i in $(seq 60); do
+            if ! ruby -Ilib ci-race.rb lib > out.txt 2>&1; then
               fail=$((fail + 1))
               echo "::group::failure in run $i"
               cat out.txt
               echo "::endgroup::"
             fi
           done
-          echo "failures: $fail of 40"
+          echo "failures: $fail of 60"
           test "$fail" -eq 0
-      - name: Upload crash reports
+      - name: Upload the build and crash reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: crash-${{ matrix.ruby }}-${{ matrix.os }}-${{ matrix.rep }}
-          path: ~/Library/Logs/DiagnosticReports/
+          path: |
+            lib/ox/ox.bundle
+            ~/Library/Logs/DiagnosticReports/
           if-no-files-found: ignore
